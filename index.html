@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Custom Countdown Timer</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            text-align: center;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+
+        h2 {
+            margin-top: 30px;
+            margin-bottom: 5px;
+        }
+
+        .countdown {
+            font-size: 1.8em;
+            font-weight: bold;
+            margin: 10px 0 20px;
+            font-variant-numeric: tabular-nums;
+            background: rgba(255, 255, 255, 0.15);
+            padding: 15px 20px;
+            border-radius: 12px;
+        }
+
+        .countdown .num {
+            font-size: 1.2em;
+        }
+
+        .countdown .unit {
+            font-size: 0.55em;
+            opacity: 0.85;
+            margin: 0 2px;
+        }
+
+        label {
+            display: block;
+            margin: 20px 0 10px;
+            font-size: 1.2em;
+        }
+
+        input,
+        button {
+            padding: 12px 20px;
+            font-size: 1.1em;
+            border: none;
+            border-radius: 10px;
+            margin: 10px;
+        }
+
+        input {
+            background: rgba(255, 255, 255, 0.9);
+            color: #333;
+            width: 200px;
+        }
+
+        button {
+            background: #4CAF50;
+            color: white;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #45a049;
+        }
+
+        .display {
+            display: none;
+        }
+
+        .config {
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .config.standalone {
+            border-top: none;
+            margin-top: 0;
+            padding-top: 0;
+        }
+
+        @media (max-width: 600px) {
+            .countdown {
+                font-size: 1.4em;
+            }
+
+            .container {
+                padding: 20px;
+            }
+
+            h1 {
+                font-size: 1.8em;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div id="display" class="display">
+            <h1 id="targetLabel"></h1>
+            <div id="totalDays" class="countdown"></div>
+            <h2>Working Days (Mon-Fri)</h2>
+            <div id="workingDays" class="countdown"></div>
+            <h2>Office Days</h2>
+            <div id="officeDays" class="countdown"></div>
+        </div>
+        <div id="config" class="config standalone">
+            <h1>🎯 Set Countdown Target</h1>
+            <p>Enter target date/time (your local time). Timezone is auto-detected.</p>
+            <label for="datetime">Target Date & Time:</label>
+            <input type="datetime-local" id="datetime" step="1">
+            <br>
+            <button onclick="generateLink()">Start Countdown</button>
+        </div>
+    </div>
+
+    <script>
+        let currentTargetEpoch = null;
+
+        function init() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const t = parseInt(urlParams.get('t'));
+            if (!isNaN(t)) {
+                currentTargetEpoch = t;
+            }
+        }
+
+        function formatCountdown(d, h, m, s) {
+            return `<span class="num">${d}</span><span class="unit"> days </span>` +
+                `<span class="num">${h}</span><span class="unit"> hours </span>` +
+                `<span class="num">${m}</span><span class="unit"> minutes </span>` +
+                `<span class="num">${s}</span><span class="unit"> seconds</span>`;
+        }
+
+        function getOfficeDays(targetDate) {
+            const month = targetDate.getMonth();
+            let officeDays = [];
+            if (month < 3) officeDays = ['Thu', 'Fri'];
+            else if (month < 6) officeDays = ['Mon', 'Tue', 'Wed'];
+            else if (month < 9) officeDays = ['Thu', 'Fri'];
+            else officeDays = ['Mon', 'Tue', 'Wed'];
+            const dayMap = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5 };
+            return officeDays.map(d => dayMap[d]);
+        }
+
+        function countFilteredDays(startMs, endMs, filterFn) {
+            let count = 0;
+            const start = new Date(startMs);
+            start.setHours(0, 0, 0, 0);
+            const end = new Date(endMs);
+            end.setHours(0, 0, 0, 0);
+            const cursor = new Date(start);
+            while (cursor <= end) {
+                if (filterFn(cursor.getDay())) count++;
+                cursor.setDate(cursor.getDate() + 1);
+            }
+            return count;
+        }
+
+        function getTimeParts(targetTime) {
+            const now = Date.now();
+            const diff = targetTime - now;
+            if (diff <= 0) return { d: 0, h: 0, m: 0, s: 0 };
+            const totalSeconds = Math.floor(diff / 1000);
+            const s = totalSeconds % 60;
+            const totalMinutes = Math.floor(totalSeconds / 60);
+            const m = totalMinutes % 60;
+            const totalHours = Math.floor(totalMinutes / 60);
+            const h = totalHours % 24;
+            const d = Math.floor(totalHours / 24);
+            return { d, h, m, s };
+        }
+
+        function updateDisplay() {
+            if (currentTargetEpoch === null) {
+                document.getElementById('display').style.display = 'none';
+                document.getElementById('config').classList.add('standalone');
+                return;
+            }
+
+            const targetTime = currentTargetEpoch;
+            const targetDate = new Date(targetTime);
+
+            // Show display
+            document.getElementById('display').style.display = 'block';
+            document.getElementById('config').classList.remove('standalone');
+
+            document.getElementById('targetLabel').textContent = `⏰ Countdown to ${targetDate.toLocaleString()}`;
+
+            // Total days countdown (all days)
+            const total = getTimeParts(targetTime);
+            document.getElementById('totalDays').innerHTML = formatCountdown(total.d, total.h, total.m, total.s);
+
+            // Working days (Mon-Fri): count only weekdays between now and target
+            const now = Date.now();
+            if (now >= targetTime) {
+                document.getElementById('workingDays').innerHTML = formatCountdown(0, 0, 0, 0);
+                document.getElementById('officeDays').innerHTML = formatCountdown(0, 0, 0, 0);
+            } else {
+                const workingDayCount = countFilteredDays(now, targetTime, day => day >= 1 && day <= 5);
+                document.getElementById('workingDays').innerHTML = formatCountdown(workingDayCount, total.h, total.m, total.s);
+
+                const officeDayNums = getOfficeDays(targetDate);
+                const officeDayCount = countFilteredDays(now, targetTime, day => officeDayNums.includes(day));
+                document.getElementById('officeDays').innerHTML = formatCountdown(officeDayCount, total.h, total.m, total.s);
+            }
+        }
+
+        function generateLink() {
+            const datetimeInput = document.getElementById('datetime');
+            if (!datetimeInput.value) return;
+            // new Date() on a datetime-local value interprets it in the browser's local timezone
+            // .getTime() returns the UTC epoch in ms — works across timezones automatically
+            const epoch = new Date(datetimeInput.value).getTime();
+
+            // Update URL params without reload
+            const newUrl = `${window.location.pathname}?t=${epoch}`;
+            window.history.pushState({}, '', newUrl);
+
+            // Start countdown immediately
+            currentTargetEpoch = epoch;
+            updateDisplay();
+        }
+
+        // Init and start
+        init();
+        setInterval(updateDisplay, 1000);
+        updateDisplay();
+    </script>
+</body>
+
+</html>
